@@ -2,6 +2,7 @@ mod dense;
 mod relu;
 mod flatten;
 mod convolution;
+mod max_pool;
 
 use crate::tensor::Tensor;
 
@@ -9,6 +10,7 @@ pub use convolution::Convolution;
 pub use dense::Dense;
 pub use flatten::Flatten;
 pub use relu::ReLU;
+pub use max_pool::MaxPool;
 
 pub struct Param<'a> {
     pub values: &'a mut [f32],

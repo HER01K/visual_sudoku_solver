@@ -1,6 +1,6 @@
 use rand::prelude::SliceRandom;
 use crate::io::{load_dataset, Dataset};
-use crate::layers::{Convolution, Dense, Flatten, ReLU};
+use crate::layers::{Convolution, Dense, Flatten, MaxPool, ReLU};
 use crate::network::Network;
 use crate::tensor::Tensor;
 
@@ -33,8 +33,12 @@ fn build_network() -> Network {
     Network::new(vec![
         Box::new(Convolution::new(1, 8, 3)),
         Box::new(ReLU::new()),
+        Box::new(MaxPool::new(2)),
+        Box::new(Convolution::new(8, 16, 3)),
+        Box::new(ReLU::new()),
+        Box::new(MaxPool::new(2)),
         Box::new(Flatten::new()),
-        Box::new(Dense::new(8 * 26 * 26, 64)),
+        Box::new(Dense::new(16 * 5 * 5, 64)),
         Box::new(ReLU::new()),
         Box::new(Dense::new(64, NUM_OUTPUTS)),
     ])
