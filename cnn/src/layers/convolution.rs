@@ -37,21 +37,26 @@ impl Convolution {
 impl Layer for Convolution {
     fn forward(&mut self, input: &Tensor) -> Tensor {
         let mut output = Tensor::zeros(self.output_shape(input.shape));
+        let width = output.shape.w;
 
         for (i, filter) in self.filters.iter().enumerate() {
             for y in 0..output.shape.h {
-                for x in 0..output.shape.w {
-                    let mut sum = self.biases.data[i];
+                output.row_mut(i, y).fill(self.biases.data[i]);
+            }
 
-                    for c in 0..input.shape.c {
-                        for j in 0..self.kernel_size {
-                            for k in 0..self.kernel_size {
-                                sum += filter[(c, k, j)] * input[(c, x + k, y + j)];
+            for c in 0..input.shape.c {
+                for j in 0..self.kernel_size {
+                    for k in 0..self.kernel_size {
+                        let weight = filter[(c, k, j)];
+
+                        for y in 0..output.shape.h {
+                            let input_row = &input.row(c, y + j)[k..k + width];
+
+                            for (x, &value) in output.row_mut(i, y).iter_mut().zip(input_row) {
+                                *x += weight * value;
                             }
                         }
                     }
-
-                    output[(i, x, y)] = sum;
                 }
             }
         }
@@ -63,25 +68,40 @@ impl Layer for Convolution {
     fn backward(&mut self, gradient_output: &Tensor) -> Tensor {
         let input = self.input.as_ref().expect("backward called before forward");
         let mut gradient_input = Tensor::zeros(input.shape);
+        let width = gradient_output.shape.w;
 
         for i in 0..self.filters.len() {
             for y in 0..gradient_output.shape.h {
-                for x in 0..gradient_output.shape.w {
-                    let gradient = gradient_output[(i, x, y)];
-                    self.bias_gradients.data[i] += gradient;
-                    
-                    for c in 0..input.shape.c {
-                        for j in 0..self.kernel_size {
-                            for k in 0..self.kernel_size {
-                                self.filter_gradients[i][(c, k, j)] += gradient * input[(c, x + k, y + j)];
-                                gradient_input[(c, x + k, y + j)] += gradient * self.filters[i][(c, k, j)];
+                self.bias_gradients.data[i] += gradient_output.row(i, y).iter().sum::<f32>();
+            }
+
+            for c in 0..input.shape.c {
+                for j in 0..self.kernel_size {
+                    for k in 0..self.kernel_size {
+                        let weight = self.filters[i][(c, k, j)];
+                        let mut weight_gradient = 0.0;
+
+                        for y in 0..gradient_output.shape.h {
+                            let gradient_row = gradient_output.row(i, y);
+                            let input_row = &input.row(c, y + j)[k..k + width];
+
+                            weight_gradient += gradient_row.iter()
+                                .zip(input_row)
+                                .map(|(gradient, value)| gradient * value)
+                                .sum::<f32>();
+
+                            let gradient_input_row = &mut gradient_input.row_mut(c, y + j)[k..k + width];
+                            for (gradient_input, &gradient) in gradient_input_row.iter_mut().zip(gradient_row) {
+                                *gradient_input += weight * gradient;
                             }
                         }
+
+                        self.filter_gradients[i][(c, k, j)] += weight_gradient;
                     }
                 }
             }
         }
-        
+
         gradient_input
     }
 
@@ -91,9 +111,9 @@ impl Layer for Convolution {
             .zip(&mut self.filter_gradients)
             .map(|(filter, gradient)| Param { values: &mut filter.data, gradients: &mut gradient.data })
             .collect();
-        
+
         params.push(Param { values: &mut self.biases.data, gradients: &mut self.bias_gradients.data });
-        
+
         params
     }
 }

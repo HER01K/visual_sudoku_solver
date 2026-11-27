@@ -68,6 +68,17 @@ impl Tensor {
             *a += b;
         }
     }
+
+    pub fn row(&self, c: usize, y: usize) -> &[f32] {
+        let start = self.offset(c, 0, y);
+        &self.data[start..start + self.shape.w]
+    }
+
+    pub fn row_mut(&mut self, c: usize, y: usize) -> &mut [f32] {
+        let start = self.offset(c, 0, y);
+        let w = self.shape.w;
+        &mut self.data[start..start + w]
+    }
 }
 
 impl Index<(usize, usize, usize)> for Tensor {

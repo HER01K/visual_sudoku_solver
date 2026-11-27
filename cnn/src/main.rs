@@ -81,7 +81,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use crate::{build_network, he_uniform_init, INPUT_SIZE_X, INPUT_SIZE_Y, NUM_INPUTS, NUM_OUTPUTS};
-    use crate::layers::{Convolution, Dense, Layer, ReLU};
+    use crate::layers::{Convolution, Dense, Layer, MaxPool, ReLU};
     use crate::network::{softmax, Network};
     use crate::tensor::{Shape, Tensor};
 
@@ -223,6 +223,37 @@ mod tests {
         assert_close(&conv.params()[0].gradients, &[
             0.0 + 10.0, 1.0 + 20.0,
             4.0 + 50.0, 5.0 + 60.0,
+        ]);
+    }
+
+    #[test]
+    fn max_pool_forward_backward_small_size() {
+        let input = Tensor::from_vec(Shape::new(1, 4, 4), vec![
+            1.0, 5.0, 2.0, 0.0,
+            3.0, 2.0, 8.0, 1.0,
+            0.0, 4.0, 6.0, 7.0,
+            9.0, 1.0, 3.0, 2.0
+        ]);
+
+        let mut max_pool = MaxPool::new(2);
+        let output = max_pool.forward(&input);
+
+        assert_eq!(output.shape, Shape::new(1, 2, 2));
+        assert_close(&output.data, &[
+            5.0, 8.0,
+            9.0, 7.0,
+        ]);
+
+        let gradient_input = max_pool.backward(&Tensor::from_vec(Shape::new(1, 2, 2), vec![
+            10.0, 20.0,
+            30.0, 40.0,
+        ]));
+
+        assert_close(&gradient_input.data, &[
+            0.0, 10.0, 0.0, 0.0,
+            0.0, 0.0, 20.0, 0.0,
+            0.0, 0.0, 0.0, 40.0,
+            30.0, 0.0, 0.0, 0.0,
         ]);
     }
 }
