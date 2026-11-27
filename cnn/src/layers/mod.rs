@@ -1,9 +1,11 @@
 mod dense;
 mod relu;
 mod flatten;
+mod convolution;
 
 use crate::tensor::Tensor;
 
+pub use convolution::Convolution;
 pub use dense::Dense;
 pub use flatten::Flatten;
 pub use relu::ReLU;

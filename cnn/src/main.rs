@@ -1,6 +1,6 @@
 use rand::prelude::SliceRandom;
 use crate::io::{load_dataset, Dataset};
-use crate::layers::{Dense, Flatten, ReLU};
+use crate::layers::{Convolution, Dense, Flatten, ReLU};
 use crate::network::Network;
 use crate::tensor::Tensor;
 
@@ -31,10 +31,10 @@ fn learning_rate(epoch: usize) -> f32 {
 
 fn build_network() -> Network {
     Network::new(vec![
-        Box::new(Flatten::new()),
-        Box::new(Dense::new(NUM_INPUTS, 128)),
+        Box::new(Convolution::new(1, 8, 3)),
         Box::new(ReLU::new()),
-        Box::new(Dense::new(128, 64)),
+        Box::new(Flatten::new()),
+        Box::new(Dense::new(8 * 26 * 26, 64)),
         Box::new(ReLU::new()),
         Box::new(Dense::new(64, NUM_OUTPUTS)),
     ])
@@ -77,7 +77,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use crate::{build_network, he_uniform_init, INPUT_SIZE_X, INPUT_SIZE_Y, NUM_INPUTS, NUM_OUTPUTS};
-    use crate::layers::{Dense, ReLU};
+    use crate::layers::{Convolution, Dense, Layer, ReLU};
     use crate::network::{softmax, Network};
     use crate::tensor::{Shape, Tensor};
 
@@ -177,5 +177,48 @@ mod tests {
             -3.0, 1.0, 0.0,
         ]);
         assert_close(&param(&mut network, 0, 1), &[0.5 + 0.5 * q, 0.5]);
+    }
+
+    #[test]
+    fn convolution_forward_small_size() {
+        let input = Tensor::from_vec(Shape::new(1, 4, 3), (0..12).map(|v| v as f32).collect());
+
+        let mut conv = Convolution::new(1, 1, 2);
+        conv.filters[0] = Tensor::from_vec(Shape::new(1, 2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+        conv.biases = Tensor::from_vec(Shape::vector(1), vec![0.5]);
+
+        let output = conv.forward(&input);
+
+        assert_eq!(output.shape, Shape::new(1, 3, 2));
+        assert_close(&output.data, &[
+            34.5, 44.5, 54.5,
+            74.5, 84.5, 94.5,
+        ]);
+    }
+
+    #[test]
+    fn convolution_backward_small_size() {
+        let input = Tensor::from_vec(Shape::new(1, 4, 3), (0..12).map(|v| v as f32).collect());
+
+        let mut conv = Convolution::new(1, 1, 2);
+        conv.filters[0] = Tensor::from_vec(Shape::new(1, 2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+        conv.forward(&input);
+
+        let gradient_output = Tensor::from_vec(Shape::new(1, 3, 2), vec![
+            1.0, 10.0, 0.0,
+            0.0, 0.0, 0.0,
+        ]);
+        let gradient_input = conv.backward(&gradient_output);
+
+        assert_close(&gradient_input.data, &[
+            1.0, 2.0 + 10.0, 20.0, 0.0,
+            3.0, 4.0 + 30.0, 40.0, 0.0,
+            0.0, 0.0, 0.0, 0.0,
+        ]);
+
+        assert_close(&conv.params()[0].gradients, &[
+            0.0 + 10.0, 1.0 + 20.0,
+            4.0 + 50.0, 5.0 + 60.0,
+        ]);
     }
 }
