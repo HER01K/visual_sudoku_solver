@@ -2,7 +2,7 @@ use crate::tensor::{Shape, Tensor};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Matrix {
-    pub(crate) data: Vec<f32>,
+    pub data: Vec<f32>,
     pub m: usize,
     pub n: usize,
 }

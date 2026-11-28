@@ -1,3 +1,4 @@
+use std::fs;
 use crate::layers::Layer;
 use crate::tensor::Tensor;
 
@@ -51,6 +52,50 @@ impl Network {
             .max_by(|a, b| a.1.total_cmp(b.1))
             .map(|(i, _)| i)
             .unwrap()
+    }
+
+    pub fn save(&mut self, path: &str) -> std::io::Result<()> {
+        let mut bytes = Vec::new();
+
+        for layer in &mut self.layers {
+            for param in layer.params() {
+                for value in param.values.iter() {
+                    bytes.extend_from_slice(&value.to_le_bytes());
+                }
+            }
+        }
+
+        fs::write(path, bytes)
+    }
+
+    pub fn load(&mut self, path: &str) -> std::io::Result<()> {
+        let bytes = fs::read(path)?;
+
+        let expected_value: usize = self.layers
+            .iter_mut()
+            .flat_map(|layer| layer.params().into_iter().map(|param| param.values.len()))
+            .sum();
+
+        if bytes.len() != expected_value * 4 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{path} has {} values but the network has {expected_value}", bytes.len() / 4)
+            ));
+        }
+
+        let mut values = bytes
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()));
+
+        for layer in &mut self.layers {
+            for param in layer.params() {
+                for value in param.values.iter_mut() {
+                    *value = values.next().unwrap();
+                }
+            }
+        }
+
+        Ok(())
     }
 }
 

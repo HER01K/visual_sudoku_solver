@@ -17,7 +17,7 @@ pub struct Param<'a> {
     pub gradients: &'a mut [f32],
 }
 
-pub trait Layer {
+pub trait Layer: Send + Sync {
     fn forward(&mut self, input: &Tensor) -> Tensor;
     fn backward(&mut self, gradient_output: &Tensor) -> Tensor;
     fn params(&mut self) -> Vec<Param<'_>> {
