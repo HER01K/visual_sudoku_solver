@@ -15,6 +15,8 @@ I/O:
           is_input = False -> cell was filled in by the solver
 """
 
+import heapq
+import math
 from typing import Optional
 
 # 1. Problem structure, basic rules of sudoku
@@ -111,23 +113,33 @@ def propagate(domains: list[set[int]]) -> bool:
     Constraint propagation, modifying domains in place.
     When a cell has one value left, remove it from its peers.
     Return False if any domain becomes empty (i.e. contradiction).
-    
-    TODO Milestone 2: hidden singles and AC-3 methods for slight efficiency bump
+    Added AC-3 and hidden singles for efficiency improvements.
     """
     queue = obtain_singleton_cells(domains)
 
-    while len(queue) != 0:
-        i = queue.pop(0)
-        v = next(iter(domains[i]))
-        for j in PEERS[i]:
-            if v in domains[j]:
-                domains[j].remove(v)
-                if len(domains[j]) == 0:
+    while True:
+        while queue:
+            i = queue.pop()
+            v = next(iter(domains[i]))
+            for j in PEERS[i]:
+                if v in domains[j]:
+                    domains[j].remove(v)
+                    if len(domains[j]) == 0:
+                        return False
+                    if len(domains[j]) == 1:
+                        queue.append(j)
+
+        for unit in UNITS:
+            for v in range(1, 10):
+                places = [i for i in unit if v in domains[i]]
+                if len(places) == 0:
                     return False
-                if len(domains[j]) == 1:
-                    queue.append(j)
-    
-    return True
+                if len(places) == 1 and len(domains[places[0]]) > 1:
+                    domains[places[0]] = {v}
+                    queue.append(places[0])
+
+        if not queue:
+            return True
 
 
 # 4. Backtracking search (counts solutions, stops at `limit`)
@@ -186,18 +198,60 @@ def solve_grid(grid: list[int], limit: int = 2) -> list[list[int]]:
 
 # 5. Error correction (Milestone 2): use CNN confidences
 
-def correct_and_solve(probs, grid: list[int]) -> Optional[tuple[list[int], list[int]]]:
+_EPS = 1e-12
+
+def correct_and_solve(
+    probs,
+    grid: list[int],
+    max_changes: int = 10,
+    max_candidates: int = 60,
+    max_attempts: int = 600,
+) -> Optional[tuple[list[int], list[int]]]:
     """
     Called when the argmax grid has 0 or 2+ solutions.
-    Idea: find alternative readings that give exactly one solution, preferring
-    the ones that change the least-confident cells.
-      - rank cells by confidence of their chosen class
-      - try changing 1 cell (to its next most likely class), then 2, ...
-      - score each candidate by total log-probability of the changes
+    Search for alternative readings that give exactly one solution, cheapest
+    first.
+
     Return (corrected_grid, solution) or None.
     """
-    # TODO: leave for Milestone 2
-    raise NotImplemented
+    # for keeping track of each single-cell change, with its cost
+    changes = [] 
+    for i in range(81):
+        old = grid[i]
+        p_old = max(probs[i][old], _EPS)
+        for c in range(10):
+            if c != old:
+                cost = math.log(p_old) - math.log(max(probs[i][c], _EPS))
+                changes.append((cost, i, c))
+    changes.sort()
+    changes = changes[:max_candidates]
+    if not changes:
+        return None
+
+    heap = [(changes[0][0], 0, (0,))]
+    attempts = 0
+
+    while heap and attempts < max_attempts:
+        total, last, combo = heapq.heappop(heap)
+
+        cells = [changes[k][1] for k in combo]
+        if len(set(cells)) == len(cells):  # should never change same cell again
+            attempts += 1
+            candidate = list(grid)
+            for k in combo:
+                candidate[changes[k][1]] = changes[k][2]
+            solutions = solve_grid(candidate)
+            if len(solutions) == 1:
+                return candidate, solutions[0]
+
+        if last + 1 < len(changes):
+            nxt = last + 1
+            heapq.heappush(heap, (total - changes[last][0] + changes[nxt][0],
+                                  nxt, combo[:-1] + (nxt,)))
+            if len(combo) < max_changes:
+                heapq.heappush(heap, (total + changes[nxt][0], nxt, combo + (nxt,)))
+
+    return None
 
 
 # 6. Public entry point
@@ -214,8 +268,10 @@ def solve_sudoku(probs) -> Optional[list[tuple[int, bool]]]:
         clues = grid
         solution = solutions[0]
     else:
-        # TODO (Milestone 2): fall back to correct_and_solve(probs, grid)
-        return None
+        corrected = correct_and_solve(probs, grid)
+        if corrected is None:
+            return None
+        clues, solution = corrected
 
     # is_input is True where the (possibly corrected) reading was a nonzero clue
     return [(solution[i], clues[i] != 0) for i in range(81)]
