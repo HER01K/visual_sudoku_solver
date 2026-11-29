@@ -1,0 +1,14 @@
+from csp_solver import solve_sudoku
+
+INPUT
+
+use "solve_sudoku(probs)"
+
+probs must be a list (or array) of 81 entries, one per cell. Each entry has 10 probabilities, where probs[i][c] = P(cell i is class c).
+Cell order is row-major, (i.e. i = 9 * row + col). 
+Index 0 is top-left, 8 is top-right, 72 is bottom-left and 80 is bottom-right.
+0 = empty cell, 1–9 = that digit. Numpy arrays should work if uused.
+
+OUTPUT
+
+Either a list of 81 (int, bool) tuples in the same cell order as above, or None.
