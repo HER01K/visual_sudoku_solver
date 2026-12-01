@@ -220,3 +220,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 .idea
+
+# Output of preprocessing/sudoku_cells.py and check_dataset.py
+preprocessing/dataset_check_output/
+preprocessing/debug/
