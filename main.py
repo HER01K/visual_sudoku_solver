@@ -34,6 +34,7 @@ INK_FRACTION = 0.5         # pixels at least this fraction of the peak ink count
 MIN_BLOB_FRACTION = 0.003  # ignore specks smaller than this share of the cell
 MIN_EDGE_BLOB = 0.15       # pieces touching the trimmed edge thinner than this are leftover grid line
 MIN_INK_FRACTION = 0.015   # total digit area below this share of the cell -> empty
+MEDIAN_BLUR_SIZE = 5       # removes speck noise before measuring ink "colour"
 
 
 def load_normalize_img():
@@ -44,23 +45,10 @@ def load_normalize_img():
     return module.normalize_img
 
 
-def cell_to_cnn_input(jpg: bytes, normalize_img) -> bytes:
-    """One cell (JPEG bytes) -> 784 bytes: 28x28, white digit on black, or zeros if empty."""
-    cell = cv2.imdecode(np.frombuffer(jpg, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
-    h, w = cell.shape
-    my, mx = int(round(h * CELL_TRIM)), int(round(w * CELL_TRIM))
-    crop = cell[my:h - my, mx:w - mx]
-
-    paper = np.median(crop)
-    ink = np.clip(paper - crop.astype(np.float32), 0, None)
-    peak = float(ink.max())
-    blank = bytes(28 * 28)
-    if peak < MIN_CONTRAST:
-        return blank
-
-    mask = (ink >= INK_FRACTION * peak).astype(np.uint8)
+def keep_digit_blobs(mask: np.ndarray) -> np.ndarray:
+    """Drop specks and leftover gridlines, keeping on the pieces of a mask that could be part of the digit"""
+    ch, cw = mask.shape
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
-    ch, cw = crop.shape
     keep = np.zeros_like(mask)
     for i in range(1, count):
         x, y, bw, bh, area = stats[i]
@@ -69,11 +57,32 @@ def cell_to_cnn_input(jpg: bytes, normalize_img) -> bytes:
         if line_like or area < MIN_BLOB_FRACTION * ch * cw:
             continue
         keep[labels == i] = 1
-    if keep.sum() < MIN_INK_FRACTION * ch * cw:
+
+    return keep
+
+
+def cell_to_cnn_input(jpg: bytes, normalize_img) -> bytes:
+    """One cell (JPEG bytes) -> 784 bytes: 28x28, white digit on black, or zeros if empty."""
+    cell = cv2.imdecode(np.frombuffer(jpg, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    h, w = cell.shape
+    my, mx = int(round(h * CELL_TRIM)), int(round(w * CELL_TRIM))
+    crop = cv2.medianBlur(cell[my:h - my, mx:w - mx], MEDIAN_BLUR_SIZE)
+
+    paper = np.median(crop)
+    ink = np.clip(paper - crop.astype(np.float32), 0, None)
+    blank = bytes(28 * 28)
+
+    strokes = keep_digit_blobs((ink >= MIN_CONTRAST).astype(np.uint8))
+    peak = float((ink * strokes).max())
+    if peak < MIN_CONTRAST:
+        return blank
+
+    keep = keep_digit_blobs((ink >= INK_FRACTION * peak).astype(np.uint8))
+    if keep.sum() < MIN_INK_FRACTION * keep.size:
         return blank
 
     keep = cv2.dilate(keep, np.ones((3, 3), np.uint8))  # retains anti-aliased stroke edges
-    digit = ink * keep
+    digit = np.clip(ink, 0, peak) * keep
     digit = np.clip(digit * (255.0 / digit.max()), 0, 255).astype(np.uint8)
     return normalize_img(digit).astype(np.uint8).tobytes()
 
