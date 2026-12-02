@@ -194,15 +194,21 @@ def generate_deteriorated_dataset(
 
 if __name__ == "__main__":
     data_root = Path(__file__).resolve().parent
+    datasets = [
+        ("sudoku-image-dataset", "sudoku-deteriorated"),
+        ("our-sudoku-images", "our-sudoku-images-deteriorated"),
+    ]
     src_dir = data_root / "sudoku-image-dataset"
     dst_dir = data_root / "sudoku-deteriorated"
 
-    results = generate_deteriorated_dataset(
-        input_dir=src_dir,
-        output_dir=dst_dir,
-        levels=(1, 2, 3),
-        variants_per_level=2,
-        seed=42,
-    )
-    for lvl, cnt in results.items():
-        print(f"Level {lvl}: generated {cnt} image + .dat pairs in {dst_dir / f'level_{lvl}'}")
+    for src, dst in datasets:
+        results = generate_deteriorated_dataset(
+            input_dir=data_root / src,
+            output_dir=data_root / dst,
+            levels=(1, 2, 3),
+            variants_per_level=2,
+            seed=42,
+        )
+
+        for lvl, cnt in results.items():
+            print(f"Level {lvl}: generated {cnt} image + .dat pairs in {dst_dir / f'level_{lvl}'}")
