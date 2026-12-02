@@ -51,6 +51,7 @@ WHITE = 255                       # value given to "ink" pixels after thresholdi
 THRESHOLD_BLOCK_SIZE = 15         # neighbourhood (px) each pixel is compared against
 THRESHOLD_OFFSET = 2              # how much darker than its neighbourhood counts as ink
 CLOSE_KERNEL_SIZE = (3, 3)        # bridges small gaps in broken grid lines
+MAX_WORKING_SIDE_PX = 800         # shrink large photos because the threshold settings were tuned on smaller ones
 
 # Grid detection
 MIN_CELL_HOLES = 20               # a grid encloses 81 cells; allows for some merged ones
@@ -120,6 +121,17 @@ def _find_corners_in_binary(binary: np.ndarray) -> np.ndarray | None:
     return corners if _is_plausible_quad(corners, binary.shape) else None
 
 
+def _find_corners(gray: np.ndarray) -> tuple[np.ndarray | None, np.ndarray]:
+    """Returns a tuple of the grid corners in full-size coords or None, and the binary image used"""
+    scale = min(1.0, MAX_WORKING_SIDE_PX / max(gray.shape))
+    if scale < 1:
+        gray = cv2.resize(src=gray, dsize=None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+    binary = _binarize(gray)
+    corners = _find_corners_in_binary(binary)
+    return (None if corners is None else corners / scale), binary
+
+
 def _order_corners(pts: np.ndarray) -> np.ndarray:
     """Pick the top-left, top-right, bottom-right, bottom-left points."""
     s = np.sum(pts, axis=1).ravel()         # x + y
@@ -144,7 +156,7 @@ def _is_plausible_quad(corners: np.ndarray, image_shape: tuple[int, ...]) -> boo
 def find_grid_corners(img: np.ndarray) -> np.ndarray | None:
     """Corners (TL, TR, BR, BL) of the sudoku grid in a BGR photo, or None."""
     gray = cv2.cvtColor(src=img, code=cv2.COLOR_BGR2GRAY)
-    return _find_corners_in_binary(_binarize(gray))
+    return _find_corners(gray)[0]
 
 
 def warp_to_square(img: np.ndarray, corners: np.ndarray, size: int = WARPED_SIZE_PX) -> np.ndarray:
@@ -159,8 +171,7 @@ def warp_grid(img: np.ndarray, size: int = WARPED_SIZE_PX, debug_dir: str | Path
     """Locate the sudoku grid and return a top-down, square, size x size crop,
     or None if no grid was found."""
     gray = cv2.cvtColor(src=img, code=cv2.COLOR_BGR2GRAY)
-    binary = _binarize(gray)
-    corners = _find_corners_in_binary(binary)
+    corners, binary = _find_corners(gray)
     warped = None if corners is None else warp_to_square(img, corners, size)
     if debug_dir:
         _save_debug_images(debug_dir, img, binary, corners, warped)
