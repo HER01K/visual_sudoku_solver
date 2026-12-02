@@ -1,7 +1,8 @@
-import struct
 import numpy as np
 from pathlib import Path
 from PIL import Image, ImageFilter, ImageOps
+
+from cnn_input import normalize_img, write_idx
 
 def load_chars74k(path):
     path = Path(path)
@@ -12,49 +13,6 @@ def load_chars74k(path):
         examples += [(p, digit) for p in sorted(folder.glob("*.png"))]
 
     return examples
-
-
-def normalize_img(img, threshold=128, box=20, size=28):
-    arr = np.asarray(img)
-    mask = arr > threshold
-    if not mask.any():
-        return np.zeros((size, size), dtype=np.uint8)
-
-    # Find where digit is in image
-    rows = np.flatnonzero(mask.any(axis=1))
-    cols = np.flatnonzero(mask.any(axis=0))
-
-    # Crop image to just digit
-    crop = arr[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1].astype(np.uint8)
-    crop_h, crop_w = crop.shape
-
-    scale = box / max(crop_h, crop_w)
-    w = max(1, round(crop_w * scale))
-    h = max(1, round(crop_h * scale))
-    crop = Image.fromarray(crop).resize((w, h), Image.Resampling.LANCZOS)
-
-    # Center crop in canvas using center of mass
-    c = np.asarray(crop, dtype=np.float64)
-    total = c.sum() or 1.0
-    ys, xs = np.indices(c.shape)
-
-    center_x = (xs * c).sum() / total
-    center_y = (ys * c).sum() / total
-    center = (size - 1) / 2
-
-    offset_x = int(np.clip(round(center - center_x), 0, size - w))
-    offset_y = int(np.clip(round(center - center_y), 0, size - h))
-
-    canvas = Image.new("L", (size, size), 0)
-    canvas.paste(crop, (offset_x, offset_y))
-
-    # Normalize values so that brightest value in image is set to 255
-    out = np.asarray(canvas, dtype=np.float32)
-    peak = out.max()
-    if peak > 0:
-        out *= 255.0 / peak
-
-    return out.round().astype(np.uint8)
 
 
 def augment_img(img, rng):
@@ -127,18 +85,6 @@ def build_dataset(examples, rng, n_augmented):
     permutation = rng.permutation(len(x))
 
     return x[permutation], y[permutation]
-
-
-def write_idx(prefix, x, y):
-    x = np.ascontiguousarray(x, dtype=np.uint8)
-
-    with open(f"{prefix}-images.idx3-ubyte", "wb") as f:
-        f.write(struct.pack(">IIII", 2051, len(x), 28, 28))
-        f.write(x.tobytes())
-
-    with open(f"{prefix}-labels.idx1-ubyte", "wb") as f:
-        f.write(struct.pack(">II", 2049, len(y)))
-        f.write(y.astype(np.uint8).tobytes())
 
 
 if __name__ == "__main__":
