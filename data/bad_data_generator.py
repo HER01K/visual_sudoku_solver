@@ -9,19 +9,19 @@ LEVEL_CONFIGS: dict[int, dict[str, float | tuple[float, float] | list[int]]] = {
         "max_shift_ratio": 0.04,
         "blur_prob": 0.35,
         "blur_kernels": [3],
-        "sigma_range": (4.0, 10.0),
-        "gain_low_range": (0.65, 0.80),
+        "sigma_range": (2.0, 5.0),
+        "gain_low_range": (0.80, 0.90),
         "gain_high_range": (0.95, 1.05),
-        "speck_prob_range": (0.0005, 0.002),
+        "speck_prob_range": (0.0002, 0.001),
     },
     2: {
         "max_shift_ratio": 0.10,
         "blur_prob": 0.70,
-        "blur_kernels": [3, 5],
-        "sigma_range": (10.0, 20.0),
-        "gain_low_range": (0.35, 0.55),
+        "blur_kernels": [3],
+        "sigma_range": (5.0, 10.0),
+        "gain_low_range": (0.60, 0.75),
         "gain_high_range": (0.75, 1.05),
-        "speck_prob_range": (0.002, 0.008),
+        "speck_prob_range": (0.001, 0.004),
     },
     3: {
         "max_shift_ratio": 0.18,
@@ -58,7 +58,7 @@ def apply_perspective_jitter(
     border = (border_val, border_val, border_val) if img.ndim == 3 else border_val
 
     return cv2.warpPerspective(
-        img, matrix, (w, h), flags=cv2.INTER_LINEAR, borderValue=border
+        img, matrix, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
     )
 
 

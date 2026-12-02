@@ -26,8 +26,9 @@ fn evaluate(network: &mut Network, data: &Dataset) -> f32 {
 }
 
 fn main() {
-    let train = load_dataset("data/train").expect("failed to load train dataset");
-    let test = load_dataset("data/test").expect("failed to load test dataset");
+    let train = load_dataset("data/cells-train").expect("failed to load cells-train dataset");
+    let test = load_dataset("data/cells-test").expect("failed to load cells-test dataset");
+    let chars74k_test = load_dataset("data/test").expect("failed to load the Chars74K test dataset");
     println!("{} train and {} test examples", train.images.len(), test.images.len());
 
     let mut network = build_network();
@@ -45,7 +46,12 @@ fn main() {
 
         let loss = total_loss / train.images.len() as f32;
         let accuracy = evaluate(&mut network, &test);
-        println!("epoch {epoch}, train loss: {loss:.4}, test accuracy: {:.2}%", accuracy * 100.0);
+        let chars74k_accuracy = evaluate(&mut network, &chars74k_test);
+        println!(
+            "epoch {epoch}, train loss: {loss:.4}, cells-test accuracy: {:.2}%, chars74K accuracy: {:.2}%",
+            accuracy * 100.0,
+            chars74k_accuracy * 100.0,
+        );
     }
 
     network.save(MODEL_PATH).expect("failed to save");

@@ -11,8 +11,8 @@ import struct
 
 # Cell -> CNN input settings (the preprocessor returns whole cells, grid lines included)
 CELL_TRIM = 0.14           # fraction trimmed off each side of a cell to drop grid lines
-MIN_CONTRAST = 30          # ink must beat the paper by this much (0-255) or the cell is empty
-INK_FRACTION = 0.5         # pixels at least this fraction of the peak ink count as strokes
+MIN_CONTRAST = 20          # ink must beat the paper by this much (0-255) or the cell is empty
+INK_FRACTION = 0.4         # pixels at least this fraction of the peak ink count as strokes
 MIN_BLOB_FRACTION = 0.003  # ignore specks smaller than this share of the cell
 MIN_EDGE_BLOB = 0.15       # pieces touching the trimmed edge thinner than this are leftover grid line
 MIN_INK_FRACTION = 0.015   # total digit area below this share of the cell -> empty
