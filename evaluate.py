@@ -2,15 +2,17 @@ import sys
 from collections import Counter
 
 import cnn
-from main import MODEL_PATH, ROOT, extract_cells, cell_to_cnn_input, solve_sudoku
+from main import MODEL_PATH, ROOT, solve_photo
 
 TEST_DIRS = [
     "our-sudoku-images/test",
     "our-sudoku-images-deteriorated/level_1/test",
     "our-sudoku-images-deteriorated/level_2/test",
+    "our-sudoku-images-deteriorated/level_3/test",
     "sudoku-image-dataset/v2_test",
     "sudoku-deteriorated/level_1/v2_test",
     "sudoku-deteriorated/level_2/v2_test",
+    "sudoku-deteriorated/level_3/v2_test",
 ]
 
 
@@ -19,16 +21,14 @@ def read_labels(dat_path):
 
 
 def evaluate(model, photos, stats):
-    for labels, inputs in photos:
-        if inputs is None:
+    for labels, (probs, result) in photos:
+        if probs is None:
             stats["no grid"] += 1
             continue
 
-        probs = [list(p) for p in model.predict(inputs)]
         stats["cells right"] += sum(p.index(max(p)) == label for p, label in zip(probs, labels))
         stats["cells"] += 81
 
-        result = solve_sudoku(probs)
         if result is None:
             stats["no solution"] += 1
         elif all(label in (0, digit) for (digit, _), label in zip(result, labels)):
@@ -53,9 +53,7 @@ if __name__ == "__main__":
     for folder in TEST_DIRS:
         photos = []
         for path in sorted((ROOT / "data" / folder).rglob("*.jpg")):
-            cells = extract_cells(path)
-            inputs = [cell_to_cnn_input(jpg) for row in cells for jpg in row] if cells else None
-            photos.append((read_labels(path.with_suffix(".dat")), inputs))
+            photos.append((read_labels(path.with_suffix(".dat")), solve_photo(model, path)))
 
         print(f"\n{folder} ({len(photos)} photos)")
         stats = Counter()

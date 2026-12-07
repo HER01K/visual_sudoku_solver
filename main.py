@@ -18,11 +18,27 @@ sys.path.insert(0, str(ROOT / "csp"))
 sys.path.insert(0, str(ROOT / "cnn"))
 
 import cnn
-from sudoku_cells import extract_cells
+from sudoku_cells import extract_cell_candidates
 from csp_solver import solve_sudoku
 from cnn_input import cell_to_cnn_input
 
 MODEL_PATH = ROOT / "cnn" / "model.bin"
+
+
+def solve_photo(model, path):
+    first_probs = None
+    for cells in extract_cell_candidates(path):
+        inputs = [cell_to_cnn_input(jpg) for row in cells for jpg in row]
+        probs = [list(p) for p in model.predict(inputs)]
+        result = solve_sudoku(probs)
+
+        if result is not None:
+            return probs, result
+
+        if first_probs is None:
+            first_probs = probs
+
+    return first_probs, None
 
 
 def print_solution(result):
@@ -40,18 +56,14 @@ def main():
         raise SystemExit("usage: python main.py photo.jpg")
 
     try:
-        cells = extract_cells(sys.argv[1])
+        probs, result = solve_photo(cnn.load(str(MODEL_PATH)), sys.argv[1])
     except FileNotFoundError as e:
         raise SystemExit(str(e))
-    if not cells:
+    if probs is None:
         raise SystemExit(f"No sudoku grid found in {sys.argv[1]}")
-
-    inputs = [cell_to_cnn_input(jpg) for row in cells for jpg in row]
-    probs = [list(p) for p in cnn.load(str(MODEL_PATH)).predict(inputs)]
-
-    result = solve_sudoku(probs)
     if result is None:
         raise SystemExit("Found the grid, but cannot build valid solution based on CNN read.")
+
     print_solution(result)
 
 

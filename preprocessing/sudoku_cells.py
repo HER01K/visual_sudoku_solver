@@ -52,6 +52,14 @@ THRESHOLD_BLOCK_SIZE = 15         # neighbourhood (px) each pixel is compared ag
 THRESHOLD_OFFSET = 2              # how much darker than its neighbourhood counts as ink
 CLOSE_KERNEL_SIZE = (3, 3)        # bridges small gaps in broken grid lines
 MAX_WORKING_SIDE_PX = 800         # shrink large photos because the threshold settings were tuned on smaller ones
+MEDIAN_BLUR_SIZE = 3              # removes speck noise before thresholding
+GRID_SEARCH_ATTEMPTS = (          # different grid search settings to try until we find a solvable reading
+    (0, MAX_WORKING_SIDE_PX),
+    (MEDIAN_BLUR_SIZE, MAX_WORKING_SIDE_PX),
+    (0, 600),
+    (MEDIAN_BLUR_SIZE, 600),
+    (MEDIAN_BLUR_SIZE, 400)
+)
 
 # Grid detection
 MIN_CELL_HOLES = 20               # a grid encloses 81 cells; allows for some merged ones
@@ -73,8 +81,11 @@ SHEET_BACKGROUND = (60, 60, 60)   # gap colour in the cell sheet
 
 # Grid finding
 
-def _binarize(gray: np.ndarray) -> np.ndarray:
+def _binarize(gray: np.ndarray, median_blur: int = 0) -> np.ndarray:
     """Binary image where grid lines are white, needed for cv2.findContours"""
+    if median_blur:
+        gray = cv2.medianBlur(src=gray, ksize=median_blur)
+
     blur = cv2.GaussianBlur(src=gray, ksize=BLUR_KERNEL_SIZE, sigmaX=BLUR_SIGMA)
     binary = cv2.adaptiveThreshold(
         src=blur,
@@ -121,13 +132,13 @@ def _find_corners_in_binary(binary: np.ndarray) -> np.ndarray | None:
     return corners if _is_plausible_quad(corners, binary.shape) else None
 
 
-def _find_corners(gray: np.ndarray) -> tuple[np.ndarray | None, np.ndarray]:
+def _find_corners(gray: np.ndarray, working_side: int = MAX_WORKING_SIDE_PX, median_blur: int = 0) -> tuple[np.ndarray | None, np.ndarray]:
     """Returns a tuple of the grid corners in full-size coords or None, and the binary image used"""
-    scale = min(1.0, MAX_WORKING_SIDE_PX / max(gray.shape))
+    scale = min(1.0, working_side / max(gray.shape))
     if scale < 1:
         gray = cv2.resize(src=gray, dsize=None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
-    binary = _binarize(gray)
+    binary = _binarize(gray, median_blur)
     corners = _find_corners_in_binary(binary)
     return (None if corners is None else corners / scale), binary
 
@@ -167,11 +178,17 @@ def warp_to_square(img: np.ndarray, corners: np.ndarray, size: int = WARPED_SIZE
     return cv2.warpPerspective(src=img, M=matrix, dsize=(size, size), flags=cv2.INTER_CUBIC)
 
 
-def warp_grid(img: np.ndarray, size: int = WARPED_SIZE_PX, debug_dir: str | Path | None = DEBUG_DIR) -> np.ndarray | None:
+def warp_grid(
+    img: np.ndarray,
+    size: int = WARPED_SIZE_PX,
+    debug_dir: str | Path | None = DEBUG_DIR,
+    working_side: int = MAX_WORKING_SIDE_PX,
+    median_blur: int = 0,
+) -> np.ndarray | None:
     """Locate the sudoku grid and return a top-down, square, size x size crop,
     or None if no grid was found."""
     gray = cv2.cvtColor(src=img, code=cv2.COLOR_BGR2GRAY)
-    corners, binary = _find_corners(gray)
+    corners, binary = _find_corners(gray, working_side, median_blur)
     warped = None if corners is None else warp_to_square(img, corners, size)
     if debug_dir:
         _save_debug_images(debug_dir, img, binary, corners, warped)
@@ -213,12 +230,43 @@ def extract_cells(
 
     Raises FileNotFoundError if the file is missing or isn't a readable image.
     """
-    img = cv2.imread(filename=str(path))  # OpenCV wants a str, not a Path
-    if img is None:
-        raise FileNotFoundError(f"Could not read image: {path}")
+    img = _read_image(path)
     warped = warp_grid(img, size=size, debug_dir=debug_dir)
     if warped is None:
         return []
+
+    return _encode_cells(warped, margin, jpeg_quality)
+
+
+def extract_cell_candidates(
+    path: str | Path,
+    attempts: tuple[tuple[int, int], ...] = GRID_SEARCH_ATTEMPTS,
+    size: int = WARPED_SIZE_PX,
+    margin: float = CELL_MARGIN,
+    jpeg_quality: int = JPEG_QUALITY,
+):
+    """Like extract_cells, but yields one 9x9 list of JPEG bytes for each (median blur, working side)
+    attempts that finds a grid.
+
+    Raises FileNotFoundError if the file is missing or isn't a readable image.
+    """
+    img = _read_image(path)
+    for median_blur, working_side in attempts:
+        warped = warp_grid(img, size=size, debug_dir=None, working_side=working_side, median_blur=median_blur)
+
+        if warped is not None:
+            yield _encode_cells(warped, margin, jpeg_quality)
+
+
+def _read_image(path: str | Path) -> np.ndarray:
+    img = cv2.imread(filename=str(path))
+    if img is None:
+        raise FileNotFoundError(f"Could not read image: {path}")
+
+    return img
+
+
+def _encode_cells(warped: np.ndarray, margin: float, jpeg_quality: int) -> list[list[bytes]]:
     params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality]
     return [
         [cv2.imencode(ext=".jpg", img=cell, params=params)[1].tobytes() for cell in row]
