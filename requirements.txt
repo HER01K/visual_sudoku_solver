@@ -1,0 +1,18 @@
+# Python packages for the Visual Sudoku Solver pipeline.
+# Install from the repo root:
+#
+#     pip install -r requirements.txt
+#
+# Needs Python 3.10 or newer (tested on 3.12).
+
+numpy>=2.0
+opencv-python>=5.0
+pillow>=9.1
+matplotlib
+
+# The digit recognition CNN, written in Rust. Prebuilt wheels for Linux x86_64,
+# Windows x64 and macOS arm64 are in cnn/python-wheels. On any other platform,
+# build it from source instead (needs Rust): pip install ./cnn
+--find-links cnn/python-wheels
+cnn==0.1.0
+
