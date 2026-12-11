@@ -112,7 +112,7 @@ data/
 - **Chars74K** (`cnn/data/Chars74K`): digits printed in many computer fonts, from the [Chars74K digital English font](https://www.kaggle.com/datasets/supreethrao/chars74kdigitalenglishfont) dataset. The earlier version of the CNN trained on these (`cnn/parse_chars74k_dataset.py`). Training still reports accuracy on them as an extra check.
 - **Damaged copies**: `data/bad_data_generator.py` makes two copies of every photo at each of three levels, adding perspective tilt, uneven lighting, blur, noise and specks.
 
-## Training the CNN
+## Training the CNN (optional)
 
 Needs [Rust](https://rustup.rs). From `cnn/`:
 
